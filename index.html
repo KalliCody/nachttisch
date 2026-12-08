@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nachttisch">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Nachttisch</title>
+<style>
+  /* ===== Farben: hier kannst du ausprobieren ===== */
+  :root {
+    --hintergrund: #000;
+    --schrift: #f2e6d0;      /* warmes Weiß, blendet nachts weniger */
+    --knopf: #1c1a17;
+    --knopf-gedrueckt: #3a342b;
+    --akzent: #ffb347;       /* Orange wie Sonnenaufgang */
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--hintergrund); color: var(--schrift);
+    font-family: -apple-system, "Helvetica Neue", sans-serif;
+    -webkit-user-select: none; user-select: none;
+    overflow: hidden;
+  }
+  body {
+    display: flex; flex-direction: column;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    transition: opacity 1s;
+  }
+  body.nacht { opacity: 0.35; }
+
+  #oben { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #uhr { font-size: 26vw; font-weight: 200; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #datum { font-size: 5vw; opacity: 0.7; margin-top: 0.4em; }
+  #wecker { font-size: 4.5vw; color: var(--akzent); margin-top: 0.8em; min-height: 1.2em; }
+
+  #knoepfe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #knoepfe button {
+    background: var(--knopf); color: var(--schrift);
+    border: 0; border-radius: 16px; padding: 16px 4px;
+    font-size: 15px; font-family: inherit;
+  }
+  #knoepfe button:active { background: var(--knopf-gedrueckt); }
+  #knoepfe .symbol { display: block; font-size: 28px; margin-bottom: 4px; }
+
+  #leiste { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; opacity: 0.5; }
+  #leiste button { background: none; border: 0; color: inherit; font: inherit; padding: 6px; }
+
+  /* Einstellungen */
+  #einstellungen {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+    padding: 40px 24px; overflow: auto; font-size: 17px;
+  }
+  #einstellungen.offen { display: block; }
+  #einstellungen label { display: block; margin: 18px 0 6px; }
+  #einstellungen input {
+    font-size: 20px; padding: 8px; border-radius: 8px; border: 0; width: 100%;
+    background: #222; color: var(--schrift);
+  }
+  #einstellungen .hinweis { font-size: 14px; opacity: 0.6; margin-top: 6px; }
+  #fertig { margin-top: 28px; width: 100%; padding: 14px; font-size: 18px; border: 0; border-radius: 12px;
+            background: var(--akzent); color: #000; }
+
+  @media (orientation: landscape) {
+    body { flex-direction: row; gap: 20px; }
+    #uhr { font-size: 16vw; }
+    #datum { font-size: 3vw; } #wecker { font-size: 2.8vw; }
+    #rechts { width: 42%; display: flex; flex-direction: column; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+  <div id="oben">
+    <div id="uhr">--:--</div>
+    <div id="datum"></div>
+    <div id="wecker"></div>
+  </div>
+
+  <div id="rechts">
+    <div id="knoepfe"></div>
+    <div id="leiste">
+      <button id="nachtknopf">🌙 Hell / Dunkel</button>
+      <button id="einstellknopf">⚙︎ Einstellungen</button>
+    </div>
+  </div>
+
+  <div id="einstellungen">
+    <h2>Einstellungen</h2>
+    <label for="weckzeit">Weckzeit (nur zur Anzeige)</label>
+    <input id="weckzeit" type="time">
+    <div class="hinweis">Geweckt wird von der Automation in der Kurzbefehle-App. Trag hier dieselbe Uhrzeit ein. Leer lassen = kein Wecker.</div>
+
+    <label for="nachtab">Automatisch dunkler ab</label>
+    <input id="nachtab" type="time">
+    <label for="nachtbis">bis</label>
+    <input id="nachtbis" type="time">
+
+    <button id="fertig">Fertig</button>
+  </div>
+
+<script>
+// ===== KNÖPFE: hier kannst du mitprogrammieren =====
+// "kurzbefehl" muss genau so heißen wie der Kurzbefehl in der Kurzbefehle-App.
+var KNOEPFE = [
+  { symbol: "💡", text: "Licht an",     kurzbefehl: "Licht an" },
+  { symbol: "🌑", text: "Licht aus",    kurzbefehl: "Licht aus" },
+  { symbol: "🌅", text: "Guten Morgen", kurzbefehl: "Aufwachen" },
+  { symbol: "🎵", text: "Spotify",      kurzbefehl: "Spotify" },
+  { symbol: "🎧", text: "Audible",      kurzbefehl: "Audible" },
+  { symbol: "😴", text: "Gute Nacht",   kurzbefehl: "Nachtruhe" }
+];
+
+var TAGE = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"];
+var MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+
+function zweistellig(z) { return (z < 10 ? "0" : "") + z; }
+
+// --- Knöpfe bauen ---
+var knoepfeBox = document.getElementById("knoepfe");
+KNOEPFE.forEach(function (k) {
+  var b = document.createElement("button");
+  b.innerHTML = '<span class="symbol">' + k.symbol + '</span>' + k.text;
+  b.addEventListener("click", function () { starteKurzbefehl(k.kurzbefehl); });
+  knoepfeBox.appendChild(b);
+});
+
+// Startet einen Kurzbefehl. Danach springt das iPhone zu dieser Seite zurück.
+function starteKurzbefehl(name) {
+  var zurueck = location.href.split("#")[0];
+  location.href = "shortcuts://x-callback-url/run-shortcut?name=" + encodeURIComponent(name) +
+                  "&x-success=" + encodeURIComponent(zurueck) +
+                  "&x-cancel=" + encodeURIComponent(zurueck) +
+                  "&x-error=" + encodeURIComponent(zurueck);
+}
+
+// --- Gespeicherte Einstellungen (bleiben auf dem iPhone) ---
+function lade(schluessel, standard) {
+  var w = localStorage.getItem(schluessel);
+  return w === null ? standard : w;
+}
+var weckzeitFeld = document.getElementById("weckzeit");
+var nachtabFeld = document.getElementById("nachtab");
+var nachtbisFeld = document.getElementById("nachtbis");
+weckzeitFeld.value = lade("weckzeit", "06:30");
+nachtabFeld.value = lade("nachtab", "22:00");
+nachtbisFeld.value = lade("nachtbis", "06:00");
+
+var manuellDunkel = false;
+
+function minuten(hhmm) {
+  if (!hhmm) return null;
+  var t = hhmm.split(":");
+  return parseInt(t[0], 10) * 60 + parseInt(t[1], 10);
+}
+
+// --- Uhr: jede Sekunde neu ---
+function aktualisiere() {
+  var jetzt = new Date();
+  document.getElementById("uhr").textContent = zweistellig(jetzt.getHours()) + ":" + zweistellig(jetzt.getMinutes());
+  document.getElementById("datum").textContent =
+    TAGE[jetzt.getDay()] + ", " + jetzt.getDate() + ". " + MONATE[jetzt.getMonth()];
+
+  var wz = weckzeitFeld.value;
+  document.getElementById("wecker").textContent = wz ? "⏰ Wecker " + wz : "";
+
+  // Nachtmodus: zwischen "ab" und "bis" automatisch dunkler
+  var jetztMin = jetzt.getHours() * 60 + jetzt.getMinutes();
+  var ab = minuten(nachtabFeld.value), bis = minuten(nachtbisFeld.value);
+  var nacht = false;
+  if (ab !== null && bis !== null) {
+    nacht = ab > bis ? (jetztMin >= ab || jetztMin < bis) : (jetztMin >= ab && jetztMin < bis);
+  }
+  document.body.classList.toggle("nacht", nacht !== manuellDunkel);
+}
+setInterval(aktualisiere, 1000);
+aktualisiere();
+
+document.getElementById("nachtknopf").addEventListener("click", function () {
+  manuellDunkel = !manuellDunkel; aktualisiere();
+});
+// Antippen der Uhr hebt "Dunkler" wieder auf
+document.getElementById("oben").addEventListener("click", function () {
+  if (manuellDunkel) { manuellDunkel = false; aktualisiere(); }
+});
+
+// --- Einstellungen öffnen/schließen ---
+var einst = document.getElementById("einstellungen");
+document.getElementById("einstellknopf").addEventListener("click", function () { einst.classList.add("offen"); });
+document.getElementById("fertig").addEventListener("click", function () {
+  localStorage.setItem("weckzeit", weckzeitFeld.value);
+  localStorage.setItem("nachtab", nachtabFeld.value);
+  localStorage.setItem("nachtbis", nachtbisFeld.value);
+  einst.classList.remove("offen");
+  aktualisiere();
+});
+
+// --- Bildschirm wach halten (klappt ab iOS 16.4, sonst Auto-Sperre auf "Nie" stellen) ---
+var wachhalter = null;
+function halteWach() {
+  if ("wakeLock" in navigator && document.visibilityState === "visible") {
+    navigator.wakeLock.request("screen").then(function (w) { wachhalter = w; }).catch(function () {});
+  }
+}
+document.addEventListener("visibilitychange", halteWach);
+document.addEventListener("click", halteWach);
+halteWach();
+
+// --- Offline-Fähigkeit ---
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(function () {});
+}
+</script>
+</body>
+</html>
